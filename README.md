@@ -35,6 +35,8 @@ USB stick images that run [TempleOS](https://templeos.org/) on real PCs instead 
 
 Tested on an eMachines eM350 netbook and a Lenovo ThinkPad Edge E530c. Just want to boot it? Skip to [Quick start](#quick-start).
 
+There's also an experimental port to a phone, the [Samsung Galaxy S9+](<Samsung%20Galaxy%20S9%2B/>), with an on-screen keyboard. It works differently from the PC images (Terry's compiler only makes x86 code, so on the phone TempleOS's HolyC runs on Aiwnios, a HolyC compiler for ARM), and so far it has only run in QEMU, not on a real phone.
+
 ## TempleOS and Terry A. Davis
 
 TempleOS is the life's work of one man, Terry A. Davis (1969–2018). Starting in 2003, he spent more than ten years writing all of it, alone and full-time: the boot loaders, the kernel, the file system, the window manager, the editor and its hypertext document format, the graphics, the games, the music program, and HolyC, the dialect of C that everything is written in. HolyC's compiler is also the shell, so whatever you type at the prompt is compiled to machine code and run. As his FAQ puts it, TempleOS "executes no code not written by me at any time except for a few BIOS calls for configuration".
@@ -148,6 +150,7 @@ How it works: `mkusb.py` boots the original ISO in QEMU and types one line. Temp
 - [`TempleOS original/`](<TempleOS%20original/>): Terry's TempleOS V5.03 ISO, unmodified (byte for byte the one [templeos.org](https://templeos.org/) offers)
 - [`Emachines EM350/`](<Emachines%20EM350/>): the eM350 image and everything that makes it
 - [`Lenovo ThinkPad E530c/`](<Lenovo%20ThinkPad%20E530c/>): the same for the ThinkPad
+- [`Samsung Galaxy S9+/`](<Samsung%20Galaxy%20S9%2B/>): the phone port, its Odin images and `build.py`, which builds and tests them. It has its own README
 
 Each PC's folder holds:
 
