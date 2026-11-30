@@ -35,7 +35,7 @@ USB stick images that run [TempleOS](https://templeos.org/) on real PCs instead 
 
 Tested on an eMachines eM350 netbook and a Lenovo ThinkPad Edge E530c. Just want to boot it? Skip to [Quick start](#quick-start).
 
-There's also an experimental port to a phone, the [Samsung Galaxy S9+](<Samsung%20Galaxy%20S9%2B/>), with an on-screen keyboard. It works differently from the PC images (Terry's compiler only makes x86 code, so on the phone TempleOS's HolyC runs on Aiwnios, a HolyC compiler for ARM), and so far it has only run in QEMU, not on a real phone.
+There's also an experimental port to a phone, the [Samsung Galaxy S9+](<Samsung%20Galaxy%20S9%2B/>), with an on-screen keyboard. It works differently from the PC images (Terry's compiler only makes x86 code, so on the phone TempleOS's HolyC runs on Aiwnios, a HolyC compiler for ARM), and it isn't finished: it runs on a real phone, with touch and the on-screen keyboard, but it saves nothing, and its sound, played on the phone's vibration motor, is untried.
 
 ## TempleOS and Terry A. Davis
 

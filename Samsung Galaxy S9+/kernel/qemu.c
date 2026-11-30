@@ -230,11 +230,11 @@ static void q_poll_input(void) {
       uint16_t type = v->ev[id].type, code = v->ev[id].code;
       int32_t val = (int32_t)v->ev[id].value;
       if (v->tablet) {
-        // QEMU's window shows the portrait panel; the tablet spans it 0..32767
+        // QEMU's window shows the panel; the tablet spans it 0..32767
         if (type == 3 && code == 0) v->x = val * FB_W / 32768;
         if (type == 3 && code == 1) v->y = val * FB_H / 32768;
         if (type == 1 && (code == 0x110 || code == 0x14a)) v->down = val != 0;
-        if (type == 0) ui_touch(0, v->down, v->y, FB_W - 1 - v->x);  // portrait -> landscape
+        if (type == 0) ui_touch(0, v->down, v->x, v->y);
       } else if (type == 1 && val != 2) {
         unsigned bit = code == 116 ? BTN_POWER : code == 115 ? BTN_VOLUP : code == 114 ? BTN_VOLDOWN
                      : code == 172 ? BTN_BIXBY : 0;
@@ -265,6 +265,9 @@ static void q_init(void) {
 
 static void q_sound(double freq) { (void)freq; }
 static void q_screen_power(int on) { (void)on; }
+// QEMU's machine has no battery; the test of TempleOS's top line asks for one.
+static int q_battery(void) { return img_header.flags & IMG_BATTERY ? 87 : -1; }
+static int q_charging(void) { return (img_header.flags & IMG_BATTERY) != 0; }
 
 const struct platform_ops qemu_ops = {
     .init = q_init,
@@ -276,4 +279,6 @@ const struct platform_ops qemu_ops = {
     .reboot = q_reboot,
     .framebuffer = q_framebuffer,
     .rtc = q_rtc,
+    .battery = q_battery,
+    .charging = q_charging,
 };

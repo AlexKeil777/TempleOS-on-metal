@@ -35,27 +35,3 @@ def load(path):
         rows.append(bytes(line))
         prev = line
     return w, h, lambda x, y: tuple(rows[y][x * bpp:x * bpp + 3])
-
-
-def landscape(pixel):
-    """The phone held with its top to the left: landscape (X, Y) is panel (1439 - Y, X)."""
-    return lambda x, y: pixel(1439 - y, x)
-
-
-def save_landscape(src, dst):
-    """Rotate a portrait panel screenshot to how the phone is held (top to the left)."""
-    w, h, px = load(src)
-    rows = []
-    for y in range(w):  # landscape row y = panel column 1439 - y
-        row = bytearray(b"\0")
-        for x in range(h):
-            row += bytes(px(w - 1 - y, x))
-        rows.append(bytes(row))
-    raw = zlib.compress(b"".join(rows), 9)
-
-    def chunk(t, d):
-        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
-
-    with open(dst, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", h, w, 8, 2, 0, 0, 0)) +
-                chunk(b"IDAT", raw) + chunk(b"IEND", b""))

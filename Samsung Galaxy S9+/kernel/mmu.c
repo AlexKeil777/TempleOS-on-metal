@@ -39,6 +39,7 @@ void mmu_init(int plat) {
   // keeps (0xBC800000-0xC0000000, 0xE0000000-0xE1900000) and everything above
   // 0xE0000000, which we do not need.
   map2m(l2dev, 0, 0x10000000ul, 0x40000000ul, DEVICE);  // SoC registers
+  map2m(l2dev, 0, 0x02000000ul, 0x02200000ul, DEVICE);  // the APM core's RAM: s9.c asks it for the PMIC
   uint64_t *l2a = l2_tables[0], *l2b = l2_tables[1];
   map2m(l2a, 0x80000000ul, 0x80000000ul, 0xBC800000ul, NORMAL);
   map2m(l2b, 0xC0000000ul, 0xC0000000ul, 0xCC000000ul, NORMAL);

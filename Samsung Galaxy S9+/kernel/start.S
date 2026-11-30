@@ -41,6 +41,7 @@ entry:
         mov     x19, x0                 // DTB from the bootloader (unused, kept for debugging)
         mrs     x9, CurrentEL
         ubfx    x9, x9, #2, #2
+        mov     x20, x9                 // the level we were started at, for the boot text
         cmp     x9, #2
         b.lo    in_el1
         b.hi    .                       // EL3: not a configuration we know
@@ -65,6 +66,7 @@ entry:
         eret
 
 in_el1:
+        msr     spsel, #1               // on SP_EL1, as the vectors expect of the kernel
         mrs     x9, sctlr_el1           // MMU and caches off, whatever the loader left
         bic     x9, x9, #1
         bic     x9, x9, #(1 << 2)
@@ -145,17 +147,19 @@ relocated:
         tlbi    vmalle1
         dsb     nsh
         isb
-        mrs     x9, sctlr_el1
-        mov     x10, #((1 << 0) | (1 << 2) | (1 << 3) | (1 << 12))   // M, C, SA, I
-        orr     x9, x9, x10
-        bic     x9, x9, #(1 << 1)       // no alignment checks
-        bic     x9, x9, #(1 << 19)      // no WXN: the JIT writes code it then runs
+        // The same value on the phone as in QEMU, whatever the bootloader
+        // left: MMU and both caches on (M, C, I) and the bits that must be 1.
+        // No WXN, as the JIT writes code it then runs.  No alignment checks,
+        // on data or on the stack pointer: QEMU makes neither, so nothing
+        // here was ever tried with them.
+        ldr     x9, =0x30d01805
         msr     sctlr_el1, x9
         isb
         ic      iallu
         dsb     nsh
         isb
         mov     x0, x19
+        mov     x1, x20
         mov     x29, #0
         mov     x30, #0
         bl      kmain

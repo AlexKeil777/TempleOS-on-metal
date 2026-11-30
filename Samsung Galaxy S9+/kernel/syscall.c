@@ -87,6 +87,7 @@ int signal_deliver(struct frame *f, int sig, uint64_t addr, int code) {
     if (fatal || sig == SIGABRT) panic_frame(f, signame(sig));
     return 0;  // default action of the rest: ignore
   }
+  kstats.signals++, kstats.last_signal = (uint32_t)sig, kstats.last_signal_pc = f->elr;
   uint64_t sp = f->sp;
   if ((a->flags & SA_ONSTACK) && !(altstack.flags & 2) && !(sp >= altstack.sp && sp < altstack.sp + altstack.size))
     sp = altstack.sp + altstack.size;
@@ -203,6 +204,7 @@ void syscall_handler(struct frame *f) {
   long nr = (long)f->x[8], r = -ENOSYS;
   uint64_t a0 = f->x[0], a1 = f->x[1], a2 = f->x[2], a3 = f->x[3], a4 = f->x[4], a5 = f->x[5];
   int handled = 0;
+  kstats.syscalls++;
   r = fs_syscall(f, nr, &handled);
   if (handled) goto done;
   r = 0;

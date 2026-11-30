@@ -66,20 +66,44 @@ static int in_holyc_code(uint64_t pc) {
   return !(pc >= (uint64_t)_head && pc < (uint64_t)_file_end);
 }
 
+// The inputs are looked at 100 times a second, in the tick.  A driver that
+// takes long (a touch controller that does not answer) must not keep the
+// process from running, as it did on the first real phone: there is one look
+// per interrupt however many ticks went by, and after a look that took t the
+// next one waits at least 4t.
+static uint64_t poll_not_before;
+static void poll_inputs(void) {
+  uint64_t t0 = read_cntvct();
+  if ((int64_t)(t0 - poll_not_before) < 0) return;
+  if (plat->poll_input) plat->poll_input();
+  ui_poll();
+  uint64_t t = read_cntvct() - t0;
+  poll_not_before = t0 + 5 * t;
+  uint32_t us = (uint32_t)(t * 1000000 / hz);
+  if (us > kstats.poll_max_us) kstats.poll_max_us = us;
+  // TempleOS has not drawn yet and should have: say where the process is, into
+  // the boot text that is still on the screen.
+  static uint64_t report_at = 20000;
+  if (!kstats.frames && jiffies >= report_at && report_at < 130000) {
+    report_at += 10000;
+    kprintf("%lu s, no picture yet: the process is at %lx after %lu system calls\n", (unsigned long)(jiffies / 1000),
+            (unsigned long)kstats.pc, (unsigned long)kstats.syscalls);
+  }
+}
+
 void irq_handler(struct frame *f) {
+  if ((f->spsr & 0xF) == 0x4) kstats.pc = f->elr;
   for (;;) {
     int id = gic_ack();
     if (id >= 1020) break;
     if (id == VTIMER_IRQ) {
       uint64_t now = read_cntvct();
+      int due = 0;
       while ((int64_t)(next_cval - now) <= 0) {
         next_cval += period;
-        jiffies++;
-        if (jiffies % 10 == 0) {
-          if (plat->poll_input) plat->poll_input();
-          ui_poll();
-        }
+        if (++jiffies % 10 == 0) due = 1;
       }
+      if (due) poll_inputs();
       arm_timer();
     }
     gic_eoi(id);

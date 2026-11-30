@@ -51,6 +51,7 @@ void InputLoop(void *quit) {
 // index) every frame, from the window manager task.
 void UpdateScreen(char *px, int64_t w, int64_t h, int64_t stride) {
   (void)w, (void)h;
+  kstats.frames++;
   deliver_input();
   screen_present((const uint8_t *)px, (int)stride);
 }
@@ -73,8 +74,7 @@ void DeinitSound(void) {}
 void AiwniosSetVolume(double v) { volume = v > 100 ? 100 : v < 0 ? 0 : v; }
 double AiwniosGetVolume(void) { return volume; }
 void SndFreq(int64_t hz) {  // TempleOS's one square-wave voice
-  ui_sound(hz != 0, (double)hz);
-  if (plat->sound) plat->sound(volume > 0 ? (double)hz : 0);
+  ui_sound(volume > 0 ? (double)hz : 0);
 }
 
 // ---------------------------------------------------------------- the CPU
