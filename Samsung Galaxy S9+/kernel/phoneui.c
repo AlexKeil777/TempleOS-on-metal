@@ -13,8 +13,9 @@
 //   Y 96..1175    TempleOS, 640x480 at 2.25x
 //   Y 1216..1919  the mouse: L-Click and R-Click, the wheel's up and down, a joystick
 //   Y 1944..2959  the keyboard: F1..F12, then 10 columns x 7 rows of keys
-// Locked, the lock screen covers all of it, with TempleOS's logo at the top;
-// while the phone starts, the boot screen does.
+// Locked, the lock screen covers all of it: TempleOS's logo in the middle, in
+// front of God's words; while the phone starts, the boot screen does, with the
+// logo at the top.
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -333,75 +334,87 @@ static void draw_keyboard(void) {
   draw_controls();
 }
 
-// ---- the lock screen ----
+// ---- the boot screen's band ----
 // At its top TempleOS's logo, kernel/lockscreen.png, in a band of sky that
-// fades to black, animated: the balance tips, the gulls beat their wings
-// (tools/lockanim.py makes the frames).  Under it black, and a swipe to the
-// right unlocks.  logo.h holds the first frame, a row a string, a pixel the
-// hex digit of its TempleOS color, and the pixels that change for each next one.
-#define LOCK_TOP (4 * LOGO_H)  // where the band ends
+// fades to black, animated: the sword sways, the gulls beat their wings
+// (tools/lockanim.py makes the frames).  logo.h holds the first frame, a row a
+// string, a pixel the hex digit of its TempleOS color, and the pixels that
+// change for each next one.
+#define BAND_H (4 * LOGO_H)  // where the band ends
 #define LOGO_FPS 10
-#define SWIPE 400              // how far right a finger goes to unlock
 #define HEX(c) ((c) <= '9' ? (c) - '0' : (c) - 'a' + 10)
-_Static_assert(4 * LOGO_W == FB_W && LOCK_TOP < FB_H / 2, "the band is the panel's width, and its top");
+_Static_assert(4 * LOGO_W == FB_W && BAND_H < FB_H / 2, "the band is the panel's width, and its top");
 static int logo_frame;
 static uint64_t logo_shown_at;
 
-static void draw_logo(void) {  // the first frame, a run of one color at a time
-  logo_frame = 0;
-  for (int y = 0; y < LOGO_H; y++)
-    for (int x = 0, n; x < LOGO_W; x += n) {
-      for (n = 1; x + n < LOGO_W && logo[y][x + n] == logo[y][x]; n++) {
+// A picture in logo.h's rows of w hex digits ('.' where it is not), each of
+// its pixels s x s panel pixels from (x0, y0): a run of one color at a time.
+static void draw_picture(const char *rows, int w, int h, int x0, int y0, int s) {
+  for (int y = 0; y < h; y++) {
+    const char *r = rows + y * (w + 1);
+    for (int x = 0, n; x < w; x += n) {
+      for (n = 1; x + n < w && r[x + n] == r[x]; n++) {
       }
-      screen_fill(4 * x, 4 * y, 4 * n, 4, C(HEX(logo[y][x])));
+      if (r[x] != '.') screen_fill(x0 + s * x, y0 + s * y, s * n, s, C(HEX(r[x])));
     }
+  }
 }
 
-static void logo_step(int anim) {  // on to the next frame: 0 the lock screen's animation, 1 the boot screen's
+static void draw_logo(void) {  // the first frame
+  logo_frame = 0;
+  draw_picture(&logo[0][0], LOGO_W, LOGO_H, 0, 0, 4);
+}
+
+static void logo_step(void) {  // on to the next frame
   if (!fb) return;
-  for (uint32_t i = logo_at[anim][logo_frame]; i < logo_at[anim][logo_frame + 1]; i++) {
+  for (uint32_t i = logo_at[logo_frame]; i < logo_at[logo_frame + 1]; i++) {
     uint32_t pos = logo_diff[i] >> 4;
     screen_fill(4 * (int)(pos % LOGO_W), 4 * (int)(pos / LOGO_W), 4, 4, C(logo_diff[i] & 15));
   }
   logo_frame = (logo_frame + 1) % LOGO_FRAMES;
 }
 
-// What the kernel knows about the phone, in small print on the lock screen's
-// left side: there until the touchscreen has been heard from, and whenever
-// Volume Down asks for it.  A photo of it is the bug report for a phone where
-// something does not work.
-static int details_shown(void) { return show_details || !touch_seen; }
-static void draw_details(void) {
-  // 21 characters a line, at a size a photo still shows
-  char t[1200];
-  int n = snprintf(t, sizeof t, "up %lu s\nframes %lu\nsyscalls %lu\npc %lx\nsignals %lu last %u\nat %lx\nlook max %u us\n",
-                   (unsigned long)(now_ns() / 1000000000ul), (unsigned long)kstats.frames,
-                   (unsigned long)kstats.syscalls, (unsigned long)kstats.pc, (unsigned long)kstats.signals,
-                   (unsigned)kstats.last_signal, (unsigned long)kstats.last_signal_pc, (unsigned)kstats.poll_max_us);
-  if (plat->debug) plat->debug(t + n, sizeof t - (size_t)n);
-  int y = LOCK_TOP + 320;
-  for (char *l = t; *l && y + 8 * TEXT_SCALE <= FB_H - 100;) {  // not into the panel's rounded corner
-    char *e = strchr(l, '\n'), row[22];
-    if (e) *e = 0;
-    snprintf(row, sizeof row, "%-21.21s", l);  // to the full width: covers what the line said before
-    screen_text(8, y, TEXT_SCALE, C(WHITE), C(BLACK), row);
-    y += 8 * TEXT_SCALE + 2;  // 48 rows: 7 above, and what the platform lists
-    if (!e) break;
-    l = e + 1;
-  }
-}
-
-// Under the clock and the arrows, the black fills with God's words: picked at
-// random from GodWord's vocabulary, two every tick (the screen is full in some
-// three seconds), in TempleOS's bright colors.  Full, they start again at the
-// top, each line cleared as the words reach it.
-#define GW_TOP (LOCK_TOP + 300)
-#define GW_LH (8 * TEXT_SCALE + 2)                  // a line's height
-#define GW_ROWS ((FB_H - 100 - GW_TOP) / GW_LH)    // not into the panel's rounded corners
+// ---- the lock screen ----
+// God's words fill it from top to bottom: picked at random from GodWord's
+// vocabulary, two every tick (the screen is full in some three seconds), in
+// TempleOS's bright colors.  Full, they start again at the top, each line
+// cleared as the words reach it.  In front of them TempleOS's logo in its own
+// colors (logo.h's lock_logo: kernel/lockscreen.png without its sky, each of
+// its pixels LOCK_SCALE panel pixels across and down), its lettering in the
+// middle of the panel.  Under the words the clock and the battery; a swipe to
+// the right unlocks.
+#define SWIPE 400                     // how far right a finger goes to unlock
+#define LK_X (FB_W / 2 - LOCK_MID_X)  // the logo's top left: its lettering in the panel's middle
+#define LK_Y (FB_H / 2 - LOCK_MID_Y)
+#define INFO_Y (FB_H - 340)           // the clock, the battery, how to unlock
+#define GW_TOP PIC_Y                  // the words: under the panel's rounded corners,
+#define GW_LH (8 * TEXT_SCALE + 2)    // a line's height
+#define GW_ROWS ((INFO_Y - 30 - GW_TOP) / GW_LH)  // down to the clock
 #define GW_COLS (FB_W / (8 * TEXT_SCALE))
 #define GW_PER_TICK 2
+_Static_assert(LK_X >= 0 && LK_X + LOCK_W * LOCK_SCALE <= FB_W && LK_Y >= GW_TOP &&
+               LK_Y + LOCK_H * LOCK_SCALE <= INFO_Y, "the logo is on the panel, over the words");
 static int gw_col, gw_row;
 static uint64_t gw_seed;
+
+static int logo_in_front(int x, int y) {  // does the logo cover panel pixel (x, y)?
+  if (x < LK_X || y < LK_Y) return 0;
+  int lx = (x - LK_X) / LOCK_SCALE, ly = (y - LK_Y) / LOCK_SCALE;
+  return lx < LOCK_W && ly < LOCK_H && lock_logo[ly][lx] != '.';
+}
+
+static void fill_behind_logo(int x, int y, int w, int h, uint32_t rgb) {  // screen_fill, but not over the logo
+  if (x >= LK_X + LOCK_W * LOCK_SCALE || x + w <= LK_X || y >= LK_Y + LOCK_H * LOCK_SCALE || y + h <= LK_Y) {
+    screen_fill(x, y, w, h, rgb);  // nowhere near it
+    return;
+  }
+  for (int py = y; py < y + h; py++)
+    for (int px = x, n; px < x + w; px += n + 1) {  // a run the logo leaves free, then a pixel it covers
+      for (n = 0; px + n < x + w && !logo_in_front(px + n, py); n++) {
+      }
+      if (n) screen_fill(px, py, n, 1, rgb);
+    }
+}
 
 static void godwords_step(void) {
   static const int colors[] = {LTGREEN, LTCYAN, LTRED, LTPURPLE, YELLOW, WHITE, LTBLUE};
@@ -411,17 +424,48 @@ static void godwords_step(void) {
     int n = (int)strlen(w);
     if (gw_col && gw_col + n > GW_COLS) gw_col = 0, gw_row = (gw_row + 1) % GW_ROWS;
     int y = GW_TOP + gw_row * GW_LH;
-    if (!gw_col) screen_fill(0, y, FB_W, GW_LH, C(BLACK));
-    screen_text(gw_col * 8 * TEXT_SCALE, y, TEXT_SCALE, C(colors[(gw_seed >> 40) % 7]), C(BLACK), w);
+    if (!gw_col) fill_behind_logo(0, y, FB_W, GW_LH, C(BLACK));
+    uint32_t fg = C(colors[(gw_seed >> 40) % 7]);
+    for (int i = 0; i < n; i++) {  // as screen_text writes it, but behind the logo
+      uint64_t g = sys_font_std[(unsigned char)w[i]];
+      for (int b = 0; b < 64; b++)  // bit r * 8 + c of the glyph: its row r, column c
+        fill_behind_logo((gw_col + i) * 8 * TEXT_SCALE + b % 8 * TEXT_SCALE, y + b / 8 * TEXT_SCALE, TEXT_SCALE,
+                         TEXT_SCALE, g >> b & 1 ? fg : C(BLACK));
+    }
     gw_col += n + 1;
   }
 }
 
+// What the kernel knows about the phone, in small print at the lock screen's
+// top left, over the words, which stop while it is there: there until the
+// touchscreen has been heard from, and whenever Volume Down asks for it.  A
+// photo of it is the bug report for a phone where something does not work.
+static int details_shown(void) { return show_details || !touch_seen; }
+static void draw_details(void) {
+  // 21 characters a line, at a size a photo still shows
+  char t[1200];
+  int n = snprintf(t, sizeof t, "up %lu s\nframes %lu\nsyscalls %lu\npc %lx\nsignals %lu last %u\nat %lx\nlook max %u us\n",
+                   (unsigned long)(now_ns() / 1000000000ul), (unsigned long)kstats.frames,
+                   (unsigned long)kstats.syscalls, (unsigned long)kstats.pc, (unsigned long)kstats.signals,
+                   (unsigned)kstats.last_signal, (unsigned long)kstats.last_signal_pc, (unsigned)kstats.poll_max_us);
+  if (plat->debug) plat->debug(t + n, sizeof t - (size_t)n);
+  int y = 150;  // clear of the panel's rounded corner; 37 lines end above the logo's left side
+  for (char *l = t; *l && y + 8 * TEXT_SCALE <= INFO_Y - 30;) {
+    char *e = strchr(l, '\n'), row[22];
+    if (e) *e = 0;
+    snprintf(row, sizeof row, "%-21.21s", l);  // to the full width: covers what the line said before
+    screen_text(8, y, TEXT_SCALE, C(WHITE), C(BLACK), row);
+    y += 8 * TEXT_SCALE + 2;  // 7 lines, and what the platform lists
+    if (!e) break;
+    l = e + 1;
+  }
+}
+
 static void draw_lock_screen(void) {
-  const int y = LOCK_TOP, right = COL_W;
-  draw_logo();
-  screen_fill(0, y, FB_W, FB_H - y, C(BLACK));
-  int ly = y + 60;
+  const int y = INFO_Y, right = COL_W;
+  screen_fill(0, 0, FB_W, FB_H, C(BLACK));
+  draw_picture(&lock_logo[0][0], LOCK_W, LOCK_H, LK_X, LK_Y, LOCK_SCALE);
+  int ly = y;
   if (plat->rtc) {  // a clock only where there is one: the phone's needs a PMIC driver
     uint64_t t = boot_unix_time + now_ns() / 1000000000ul;
     char hm[6];
@@ -439,9 +483,9 @@ static void draw_lock_screen(void) {
     draw_text_center(0, COL_W, ly, 3, C(WHITE), s);
     if (battery_charging()) draw_text_center(0, COL_W, ly + 40, 3, C(LTGREEN), "charging");
   }
-  draw_text_center(right, COL_W, y + 60, 6, C(YELLOW), "\x1a\x1a\x1a");
-  draw_text_center(right, COL_W, y + 160, 3, C(WHITE), "Swipe right");
-  draw_text_center(right, COL_W, y + 210, 3, C(WHITE), "to unlock");
+  draw_text_center(right, COL_W, y, 6, C(YELLOW), "\x1a\x1a\x1a");
+  draw_text_center(right, COL_W, y + 100, 3, C(WHITE), "Swipe right");
+  draw_text_center(right, COL_W, y + 150, 3, C(WHITE), "to unlock");
   gw_col = gw_row = 0, gw_seed = now_ns() | 1;  // the words start again at the top (Volume Down: the details instead)
   if (details_shown()) draw_details();
   details_at = jiffies;
@@ -512,7 +556,7 @@ static void hymn_poll(void) {
 
 static void draw_boot_screen(void) {
   draw_logo();
-  screen_fill(0, LOCK_TOP, FB_W, FB_H - LOCK_TOP, C(BLACK));
+  screen_fill(0, BAND_H, FB_W, FB_H - BAND_H, C(BLACK));
   screen_redraw_all();  // the kernel's lines, while TempleOS has not drawn
 }
 
@@ -845,7 +889,6 @@ void ui_poll(void) {
     if (jiffies - last_input > (details ? 120000u : 15000u)) lock_now();  // the lock screen times out
     else if (details && jiffies - details_at >= 500) details_at = jiffies, draw_details();
     else if (!details) godwords_step();
-    if (jiffies - logo_shown_at >= 1000 / LOGO_FPS) logo_shown_at = jiffies, logo_step(0);
   }
   hymn_poll();
   if (booting && !screen_blank && !power_menu) {
@@ -854,7 +897,7 @@ void ui_poll(void) {
       console_area(PIC_Y, PIC_H);
       unlock();
     } else if (jiffies - logo_shown_at >= 1000 / LOGO_FPS) {
-      logo_shown_at = jiffies, logo_step(1);
+      logo_shown_at = jiffies, logo_step();
     }
   }
   // Ctrl+Alt+C with HolyC stuck in a loop: nobody is taking events, so break in.
@@ -869,7 +912,7 @@ void ui_init(void) {
   last_input = jiffies;
   if (fb && !(img_header.flags & IMG_NO_BOOT_SCREEN)) {
     booting = 1, screen_covered = COVER_BOOT;
-    console_area(LOCK_TOP + 24, FB_H - 100 - LOCK_TOP - 24);  // under the band, clear of the panel's rounded corners
+    console_area(BAND_H + 24, FB_H - 100 - BAND_H - 24);  // under the band, clear of the panel's rounded corners
   }
   redraw_ui();  // the boot screen, or the keyboard under the kernel's lines
   mouse_send();  // the pointer starts in the middle, as on a PC

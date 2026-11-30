@@ -104,7 +104,7 @@ VGA = [(0, 0, 0), (0, 0, 170), (0, 170, 0), (0, 170, 170), (170, 0, 0), (170, 0,
 
 
 def gen_logo():
-    """The lock screen's animated band, from kernel/lockscreen.png (tools/lockanim.py)."""
+    """The boot screen's animated band and the lock screen's logo, from kernel/lockscreen.png (tools/lockanim.py)."""
     src, out = KERNEL / "lockscreen.png", BUILD / "gen" / "logo.h"
     if out.exists() and out.stat().st_mtime >= max(src.stat().st_mtime, (HERE / "tools" / "lockanim.py").stat().st_mtime):
         return
@@ -821,7 +821,7 @@ def phone_image_test(img):
 
     BLACK, WHITE, BLUE, LTCYAN = VGA[0], VGA[15], VGA[1], VGA[11]
     KEY = (7, KB_Y + 7)  # the Esc key's border: blue while the keyboard is shown
-    TOP = (63, PIC_Y + 9)  # the blank after the weekday on TempleOS's top line: blue; in the lock screen's band
+    TOP = (63, PIC_Y + 9)  # the blank after the weekday on TempleOS's top line: blue; black with the screen off
     band = lambda a, b: sum(a(x, y) != b(x, y) for y in range(2, 1360, 4) for x in range(2, 1440, 4))
     t, moved, px = time.time(), 0, shot("start.png")
     while time.time() - t < 30 and moved <= 20:  # the boot screen is there at once; it moves once the process runs
@@ -906,17 +906,23 @@ def phone_image_test(img):
     q.press("power")
     time.sleep(1)
     px = shot("lock2.png")
-    check("power key again: the lock screen over everything, the logo at its top",
-          px(*TOP) == LTCYAN and px(720, 20) == LTCYAN and px(*KEY) != BLUE and share(px, (255, 255, 85)) > 0.02)
     time.sleep(0.45)
     px2 = shot("lock2b.png")
-    moved = sum(px(x, y) != px2(x, y) for y in range(2, 1360, 4) for x in range(2, 1440, 4))
-    check("its logo moves, and its sky fades to black", moved > 20 and px(720, 1358) == BLACK,
-          f"{moved} TempleOS pixels changed in half a second")
-    words = lambda a, b: sum(a(x, y) != b(x, y) for y in range(1662, 2860, 3) for x in range(0, 1440, 6))
-    lit = lambda a: sum(a(x, y) != BLACK for y in range(1662, 2860, 3) for x in range(0, 1440, 6))
-    check("under it God's words, streaming", lit(px2) > 3000 and words(px, px2) > 1500,
-          f"{lit(px2)} lit, {words(px, px2)} changed in half a second")
+    lh = (BUILD / "gen" / "logo.h").read_text()  # the lock screen's logo, as phoneui.c places it
+    num = lambda name: int(re.search(rf"#define {name} (\d+)", lh).group(1))
+    S, LX, LY = num("LOCK_SCALE"), 1440 // 2 - num("LOCK_MID_X"), 2960 // 2 - num("LOCK_MID_Y")
+    rows = re.findall(r'"([0-9a-f.]+)"', lh.split("lock_logo")[1])
+    logo = lambda a: sum(a(LX + S * x + 1, LY + S * y + 1) != VGA[int(c, 16)]  # its pixels that show something else
+                         for y, r in enumerate(rows) for x, c in enumerate(r) if c != ".")
+    check("power key again: the lock screen over everything, TempleOS's logo in front in its own colors, "
+          "its lettering in the middle", logo(px) == 0 and logo(px2) == 0 and px(*KEY) != BLUE,
+          f"{logo(px)} pixels of it wrong")
+    lit = lambda a: sum(a(x, y) != BLACK for y in range(PIC_Y, 900, 3) for x in range(0, 1440, 6))
+    words = lambda a, b: sum(a(x, y) != b(x, y) for y in range(PIC_Y, 2560, 3) for x in range(0, 1440, 6))
+    colors = {px2(x, y) for y in range(PIC_Y, 900, 3) for x in range(0, 1440, 3)} & {VGA[i] for i in range(9, 16)}
+    check("behind it God's words in many colors, streaming down from the top",
+          lit(px2) > 3000 and words(px, px2) > 1500 and len(colors) >= 5,
+          f"{lit(px2)} lit, {words(px, px2)} changed in half a second, {len(colors)} colors")
     swipe(1200, 200, 2400)
     check("a swipe to the left leaves it locked", shot("unlock0.png")(*KEY) != BLUE)
     swipe(200, 1200, 2400)
@@ -925,7 +931,7 @@ def phone_image_test(img):
     for key in ("power", "power"):
         q.press(key)
         time.sleep(1)
-    relocked = shot("lock3.png")(*TOP) == LTCYAN
+    relocked = logo(shot("lock3.png")) == 0
     q.press("volumeup")
     time.sleep(1)
     still = shot("unlock1.png")(*KEY) != BLUE

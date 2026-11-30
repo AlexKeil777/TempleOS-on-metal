@@ -1,18 +1,20 @@
-"""lockanim.py - the band at the top of the boot screen and the lock screen:
-kernel/lockscreen.png, TempleOS's logo, animated, its sky fading to black at
-the bottom.  On the lock screen the balance tips from side to side and the
-gulls beat their wings; while the phone starts, the sword sways from side to
-side and the gulls beat their wings.
+"""lockanim.py - TempleOS's logo, kernel/lockscreen.png, for the boot screen and
+the lock screen.
 
-The picture is taken apart into layers (back to front): the sky, the sword
-(blade, crossguard and grip, with what the other layers hid of it drawn in),
-the two pans with their strings, the beam, the lettering, the gulls.  Where
-things are is known for this one picture (its hash below); another picture is
-shown still, with only the fade.
+The boot screen has it in a band at the top, its sky fading to black at the
+bottom, animated: the sword sways from side to side and the gulls beat their
+wings.  The picture is taken apart into layers (back to front): the sky, the
+sword (blade, crossguard and grip, with what the other layers hid of it drawn
+in), the two pans with their strings, the beam, the lettering, the gulls.
+Where things are is known for this one picture (its hash below); another
+picture is shown still, with only the fade.
 
-frames() renders every frame of one loop of an animation; header() stores
-their common first frame whole and, for each animation, each next frame as
-the pixels that change (kernel/phoneui.c plays them).
+The lock screen has it without the sky, in front of God's words
+(kernel/phoneui.c), the lettering in the middle of the panel: lock_logo().
+
+frames() renders every frame of one loop of the animation; header() stores
+the first frame whole and each next frame as the pixels that change
+(kernel/phoneui.c plays them), then the lock screen's logo.
 """
 import hashlib
 import math
@@ -24,8 +26,7 @@ W, H = 360, 340          # the band, in TempleOS pixels: 4x4 panel pixels each, 
 LOGO_X, LOGO_Y = 5, 24   # where the picture goes in it (the panel's top rows are behind its rounded corners)
 FADE = 200               # the sky fades from this row of the band to black at its last
 FRAMES = 40              # one loop: 4 s at the 10 frames a second phoneui.c plays
-TILT = 4.5               # degrees the beam tips to each side (the lock screen)
-SWAY, PIVOT = 6, 222     # how far the sword's tip goes to each side (the boot screen), and the crossguard's row
+SWAY, PIVOT = 6, 222     # how far the sword's tip goes to each side, and the crossguard's row
 BLADE = 0.76             # the blade's slant: TempleOS pixels to the right for each row up
 FLAP_FRAMES, FLAP = 8, 2  # a wing beat: frames, and how far (TempleOS pixels) a wing tip goes up and down
 KNOWN = "8a82043a5b28fe63d890d4c29801d2734f0b77b0af403155f6eb0fcc93c76525"
@@ -142,9 +143,9 @@ def layers(img):
     return L
 
 
-def frames(path, tilt=TILT, sway=0):
-    """-> the band's frames, lists of rows of TempleOS colors: the beam tips tilt
-    degrees, the sword's tip sways sway pixels, the gulls flap"""
+def frames(path, sway=SWAY):
+    """-> the band's frames, lists of rows of TempleOS colors: the sword's tip
+    sways sway pixels to each side, the gulls flap"""
     raw = open(path, "rb").read()
     img = load(path)
     base = sky(img[0][0])
@@ -156,26 +157,21 @@ def frames(path, tilt=TILT, sway=0):
                     f[y + LOGO_Y][x + LOGO_X] = c
         return [f]
     L = layers(img)
-    pivot = 171
     out = []
     for n in range(FRAMES):
         wave = math.sin(2 * math.pi * n / FRAMES)
-        tan = math.tan(math.radians(tilt * wave))
-        drop = lambda x: round((x - pivot) * tan)  # the beam tips as a shear: its columns slide up and down
-        slide = lambda y: round((PIVOT - y) * sway / PIVOT * wave)  # and the sword sways as one: its rows slide
+        slide = lambda y: round((PIVOT - y) * sway / PIVOT * wave)  # the sword sways as one: its rows slide
         f = [r[:] for r in base]
 
-        def put(px, dx=0, dy=0):
+        def put(px):
             for (x, y), c in px.items():
-                X, Y = x + dx + LOGO_X, y + dy + LOGO_Y
+                X, Y = x + LOGO_X, y + LOGO_Y
                 if 0 <= X < W and 0 <= Y < H:
                     f[Y][X] = c
 
         put({(x + slide(y), y): c for (x, y), c in L["back"].items()})
-        put(L["left"], 0, drop(105))
-        put(L["right"], 0, drop(245))
-        put({(x, y + drop(x)): c for (x, y), c in L["beam"].items()})
-        put(L["text"])
+        for part in ("left", "right", "beam", "text"):
+            put(L[part])
         for i, b in enumerate(L["birds"]):
             xs = [x for x, y in b]
             cx, hw = sum(xs) / len(xs), max(1, (max(xs) - min(xs)) / 2)
@@ -185,43 +181,78 @@ def frames(path, tilt=TILT, sway=0):
     return out
 
 
+def lock_logo(path):
+    """The lock screen's logo: the picture without its sky, in its own colors,
+    but the balance's strings drawn whole and light gray: dotted black over the
+    words they look like holes in the screen.
+    -> (scale, (x, y), rows of hex digits, '.' where the logo is not): each
+    pixel scale x scale panel pixels, as many as fit with the lettering in the
+    middle of the panel; (x, y) the lettering's middle in panel pixels from the
+    logo's top left."""
+    img = load(path)
+    px = {(x, y): c for y, row in enumerate(img) for x, c in enumerate(row) if c != img[0][0]}
+    mid = px
+    if hashlib.sha256(open(path, "rb").read()).hexdigest() == KNOWN:
+        mid = layers(img)["text"]
+        letters = {p for p, c in mid.items() if c == YELLOW}
+        edge = lambda x, y: any((x + i, y + j) in letters for i in range(-2, 3) for j in range(-2, 3))
+        for x, y in [p for p, c in px.items() if c == BLACK and not edge(*p)]:  # not the letters' edges: strings, knots
+            for d in range(4):  # each dot, and down over the gap to the next
+                if d == 0 or (x, y + d) not in px:
+                    px[x, y + d] = LTGRAY
+    x0, x1 = min(x for x, y in px), max(x for x, y in px) + 1
+    y0, y1 = min(y for x, y in px), max(y for x, y in px) + 1
+    mx = (min(x for x, y in mid) + max(x for x, y in mid) + 1) / 2
+    my = (min(y for x, y in mid) + max(y for x, y in mid) + 1) / 2
+    scale = int(min(2 * W / max(mx - x0, x1 - mx), 4 * H / (y1 - y0)))  # half the panel's width each side; the band's height
+    rows = ["".join("%x" % px[x, y] if (x, y) in px else "." for x in range(x0, x1)) for y in range(y0, y1)]
+    return scale, (round((mx - x0) * scale), round((my - y0) * scale)), rows
+
+
 def header(path):
-    """logo.h for kernel/phoneui.c: the first frame as rows of hex digits, then for
-    each animation (0 the lock screen's, 1 the boot screen's) and each of its
-    frames the pixels that change into the next one, (y * W + x) << 4 | color."""
-    anims = [frames(path), frames(path, tilt=0, sway=SWAY)]
-    assert anims[0][0] == anims[1][0], "both start from the same picture"
-    n = len(anims[0])
+    """logo.h for kernel/phoneui.c: the boot screen's first frame as rows of hex
+    digits, then for each frame the pixels that change into the next one,
+    (y * W + x) << 4 | color; then the lock screen's logo, rows of hex digits
+    and '.' where it is not."""
+    fr = frames(path)
+    n = len(fr)
     diff, at = [], []
-    for fr in anims:
-        at.append([])
-        for k in range(n):
-            at[-1].append(len(diff))
-            a, b = fr[k], fr[(k + 1) % n]
-            diff += [(y * W + x) << 4 | b[y][x] for y in range(H) for x in range(W) if a[y][x] != b[y][x]]
-        at[-1].append(len(diff))
-    rows = ",\n".join('"' + "".join("%x" % c for c in r) + '"' for r in anims[0][0])
+    for k in range(n):
+        at.append(len(diff))
+        a, b = fr[k], fr[(k + 1) % n]
+        diff += [(y * W + x) << 4 | b[y][x] for y in range(H) for x in range(W) if a[y][x] != b[y][x]]
+    at.append(len(diff))
+    scale, (mx, my), lock = lock_logo(path)
+    rows = lambda img: ",\n".join('"' + "".join("%x" % c for c in r) + '"' for r in img)
     nums = lambda v: ",".join("0x%x" % i for i in v) or "0"
     return (f"// Generated by build.py (tools/lockanim.py) from kernel/lockscreen.png.\n#pragma once\n#include <stdint.h>\n"
             f"#define LOGO_W {W}\n#define LOGO_H {H}\n#define LOGO_FRAMES {n}\n"
-            f"static const char logo[LOGO_H][LOGO_W + 1] = {{\n{rows}}};\n"
-            f"static const uint32_t logo_at[2][LOGO_FRAMES + 1] = {{{{{nums(at[0])}}}, {{{nums(at[1])}}}}};\n"
-            f"static const uint32_t logo_diff[] = {{{nums(diff)}}};\n")
+            f"static const char logo[LOGO_H][LOGO_W + 1] = {{\n{rows(fr[0])}}};\n"
+            f"static const uint32_t logo_at[LOGO_FRAMES + 1] = {{{nums(at)}}};\n"
+            f"static const uint32_t logo_diff[] = {{{nums(diff)}}};\n"
+            f"#define LOCK_SCALE {scale}\n#define LOCK_W {len(lock[0])}\n#define LOCK_H {len(lock)}\n"
+            f"#define LOCK_MID_X {mx}\n#define LOCK_MID_Y {my}\n"
+            "static const char lock_logo[LOCK_H][LOCK_W + 1] = {\n" + ",\n".join(f'"{r}"' for r in lock) + "};\n")
 
 
-if __name__ == "__main__":  # a check: the beam moves, the sword moves, the gulls move, the fade reaches black
+if __name__ == "__main__":  # a check: the sword moves, the beam stays, the gulls move, the fade reaches black; the lock screen's logo
     import sys
     fr = frames(sys.argv[1])
     assert len(fr) == FRAMES and all(len(f) == H and len(f[0]) == W for f in fr)
     changed = lambda a, b, y0, y1, x0, x1: sum(a[y][x] != b[y][x] for y in range(y0, y1) for x in range(x0, x1))
-    q = FRAMES // 4  # the beam at its most tipped
-    assert changed(fr[0], fr[q], LOGO_Y + 30, LOGO_Y + 80, LOGO_X + 200, LOGO_X + 252) > 50, "the beam's right end"
+    q = FRAMES // 4  # the sword at its furthest
     assert changed(fr[0], fr[1], LOGO_Y + 55, LOGO_Y + 90, LOGO_X + 0, LOGO_X + 80) > 0, "the gulls"
     assert fr[0][H - 1].count(BLACK) == W and fr[0][0].count(LTCYAN) == W
     assert changed(fr[0], fr[q], LOGO_Y + 105, LOGO_Y + 140, LOGO_X + 48, LOGO_X + 76) == 0, "the T stays"
-    sw = frames(sys.argv[1], tilt=0, sway=SWAY)
-    assert changed(sw[0], sw[q], LOGO_Y, LOGO_Y + 40, LOGO_X + 230, LOGO_X + 290) > 50, "the sword's tip"
-    assert changed(sw[0], sw[q], LOGO_Y + 30, LOGO_Y + 72, LOGO_X + 100, LOGO_X + 200) == 0, "its beam stays"
+    assert changed(fr[0], fr[q], LOGO_Y, LOGO_Y + 40, LOGO_X + 230, LOGO_X + 290) > 50, "the sword's tip"
+    assert changed(fr[0], fr[q], LOGO_Y + 30, LOGO_Y + 72, LOGO_X + 100, LOGO_X + 200) == 0, "its beam stays"
     tip = lambda f: min(x for x in range(W) if f[LOGO_Y + 10][x] in (WHITE, LTGRAY))
-    assert tip(sw[q]) - tip(sw[0]) == round((PIVOT - 10) * SWAY / PIVOT), "a quarter turn on, the blade is over"
-    print("lockanim ok:", len(header(sys.argv[1])) // 1024, "KB of header")
+    assert tip(fr[q]) - tip(fr[0]) == round((PIVOT - 10) * SWAY / PIVOT), "a quarter turn on, the blade is over"
+    scale, (mx, my), lock = lock_logo(sys.argv[1])
+    assert scale == 4 and "b" not in "".join(lock), "4x4 panel pixels a pixel, without the sky"
+    near = lambda x, y: {r[i] for r in lock[max(0, y - 2):y + 3] for i in range(max(0, x - 2), x + 3) if i < len(r)}
+    assert all("e" in near(x, y) for y, r in enumerate(lock) for x, c in enumerate(r) if c == "0"), \
+        "no black but the lettering's edges"
+    assert sum(r.count("7") for r in lock[60:115]) > 300, "the strings, gray"
+    print("lockanim ok:", len(header(sys.argv[1])) // 1024, "KB of header; the lock screen's logo",
+          len(lock[0]), "x", len(lock), "at", scale, "with the lettering's middle at", (mx, my))
