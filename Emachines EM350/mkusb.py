@@ -7,8 +7,9 @@ through the BIOS, and a kernel configured to mount RAM drive A: at that address
 takes over.  TempleOS makes all of it itself: we boot the stock ISO in QEMU,
 type one line, and it runs BUILD_HC below.  Then we boot the result as a USB
 stick and run TEST_HC.  The image also gets SndHDA.HC, a driver that plays
-TempleOS's sound on the PC's sound chip instead of the PC speaker, and
-HDInstall.HC, which installs TempleOS from the stick onto a PC's hard disk.
+TempleOS's sound on the PC's sound chip instead of the PC speaker, Kbd.HC,
+which has German and Italian keyboard layouts, and HDInstall.HC, which installs
+TempleOS from the stick onto a PC's hard disk.
 Last, the stick's TempleOS does that to a blank disk (see INSTALL_HC), and we
 boot and test the disk too.
 
@@ -118,6 +119,15 @@ U0 UsbBuild()
 	StrLen((@DATA@+0x100000)(U8 *)));
   UsbPatch("A:/MakeHome.HC.Z","#include \\"/Adam/Opt/Utils/MakeUtils\\"",
 	"#include \\"/Adam/Opt/Utils/MakeUtils\\"\\n#include \\"::/Misc/HDInstall\\"","",1);
+
+//Source change 11 (6 to 10 are only in the ThinkPad's image): Kbd.HC,
+  //preloaded after HDInstall.HC.  TempleOS only knows US keyboards.  This has
+  //other layouts, and the command that switches to them.  It needs the
+  //registry, so Adam loads it last.
+  FileWrite("A:/Adam/Kbd.HC.Z",(@DATA@+0x200000)(U8 *),
+	StrLen((@DATA@+0x200000)(U8 *)));
+  UsbPatch("A:/Adam/MakeAdam.HC.Z","#include \\"Host\\"",
+	"#include \\"Host\\"\\n#include \\"Kbd\\"","",1);
 
 //Kernel config: boot drive A, drive A = RAM disk at 16MB of @BLKS@ blocks,
   //no other drives, default disk cache, no options.  See KCfg.HC and Mount2().
@@ -232,6 +242,23 @@ U0 UsbTest()
 	res,blkdev.boot_drv_let,mb,overlap,errs,mp_cnt);
 }
 UsbTest;
+
+#include "::/Adam/Kbd"	//As somebody may type.  It's loaded already, and that has to stay as it is.
+U0 UsbKeys(U8 *layout)
+{//Report the characters that come of the keys mkusb.py presses, up to <ENTER>.
+  I64 ch;
+  Kbd(layout);
+  Kbd("US",FALSE);
+  Adam("RegExe(\\"Adam\\");");	//As at boot.  It has to bring back the layout, the last one noted down.
+  FlushMsgs;
+  UsbLog("READY %s\\n",kbd_layout);
+  UsbLog("TYPED %s ",layout);
+  while ((ch=GetChar(,FALSE))!='\\n')
+    UsbLog("%02X",ch);
+  UsbLog("\\n");
+}
+UsbKeys("DE");
+UsbKeys("IT");
 """
 
 # To put TempleOS on the hard disk of a real PC booted from the stick, type  HDInstall;  and then YES.  It
@@ -262,6 +289,20 @@ In("YES\\n");
 HDInstall;
 UsbLog("INS done\\n");
 """
+
+# A line of characters as it is typed on the keyboards that Kbd.HC adds: each character, then QEMU's names of its keys
+# there.  All that HolyC needs and US keyboards have elsewhere, Y, Z and Ctrl+Z, letters US keyboards don't have, and
+# the number pad's /.
+KEYS = {
+    "DE": """{alt_r-7 [alt_r-8 ]alt_r-9 }alt_r-0 \\alt_r-minus |alt_r-less ~alt_r-bracket_right @alt_r-q (shift-8
+        )shift-9 <less >shift-less ;shift-comma :shift-dot =shift-0 "shift-2 'shift-backslash `shift-equal
+        ^grave_accent #backslash /shift-7 /kp_divide *shift-bracket_right _shift-slash yz zy \x1actrl-y
+        äapostrophe ösemicolon Üshift-bracket_left ßminus""",
+    "IT": """{shift-alt_r-bracket_left [alt_r-bracket_left ]alt_r-bracket_right }shift-alt_r-bracket_right
+        \\grave_accent |shift-grave_accent ~alt_r-equal @alt_r-semicolon (shift-8 )shift-9 <less >shift-less
+        ;shift-comma :shift-dot =shift-0 "shift-2 'minus `alt_r-minus ^shift-equal #alt_r-apostrophe /shift-7
+        /kp_divide *shift-bracket_right _shift-slash yy zz \x1actrl-z èbracket_left éshift-bracket_left
+        òsemicolon àapostrophe ùbackslash ìequal"""}
 
 
 def esc(path):
@@ -345,11 +386,29 @@ def run(qmp, log, tag, timeout=900, first=""):
     return result.strip()
 
 
+def keys(qmp, log, layout):
+    """Press the KEYS of a layout for TEST_HC's UsbKeys(). Returns the characters TempleOS made of them."""
+    def wait(pattern):
+        end = time.time() + 60
+        while time.time() < end:
+            if m := re.search(pattern, open(log, encoding="latin1").read(), re.M):
+                return m[1]
+            time.sleep(0.1)
+        sys.exit(f"Keyboard test FAILED: TempleOS didn't report {pattern!r}")
+
+    wait(f"^READY ({layout})\n")
+    for key in KEYS[layout].split() + ["\nret"]:
+        # Down and up in 1ms, so that TempleOS gets to see AltGr only after it was let go of again.
+        qmp("send-key", **{"keys": [{"type": "qcode", "data": k} for k in key[1:].split("-")], "hold-time": 1})
+        time.sleep(0.1)
+    return bytes.fromhex(wait(f"^TYPED {layout} (\\w*)\n")).decode("cp437")
+
+
 def build(tmp):
     print("Building in QEMU: TempleOS copies itself to a RAM disk and recompiles its kernel...", flush=True)
     files = []  # our HolyC, for BUILD_HC to copy into the image: one every MB from DATA_ADDR
-    for name in "SndHDA.HC", "HDInstall.HC":
-        text = open(os.path.join(HERE, name), "rb").read().replace(b"\r", b"") + b"\0"
+    for name in "SndHDA.HC", "HDInstall.HC", "Kbd.HC":
+        text = open(os.path.join(HERE, name), encoding="utf-8").read().encode("cp437") + b"\0"  # TempleOS's characters
         files += blob(tmp, name, text, DATA_ADDR + len(files) // 2 * 0x100000)
     proc, qmp, log = vm(tmp, BUILD_HC, "-m", "2G", "-cdrom", ISO, "-boot", "d", *files)
     try:
@@ -429,6 +488,7 @@ def test(tmp, what, drive, *args, first=""):
                         *blob(tmp, "codec.bin", codec_table(CODEC), DATA_ADDR), *args)
     try:
         result = run(qmp, log, "TEST", first=first)
+        typed = {layout: keys(qmp, log, layout) for layout in KEYS}
         qmp("quit")  # not kill: QEMU still has to write out the end of the recording
         proc.wait(30)
     finally:
@@ -456,6 +516,12 @@ def test(tmp, what, drive, *args, first=""):
     print(f"Sound: QEMU's sound card played {heard} Hz; the eM350's codec got {len(verbs)} commands")
     if heard != notes or verbs != want:
         sys.exit(f"Sound test FAILED: wanted {notes} Hz, and the codec commands differ in {sorted(verbs ^ want)}")
+
+    # Both lines of KEYS must have come out as they were typed.
+    wrong = {layout: line for layout, line in typed.items() if line != "".join(k[0] for k in KEYS[layout].split())}
+    print(f"Keyboard: what was typed on the layouts {', '.join(KEYS)} came out {'wrong' if wrong else 'right'}")
+    if wrong:
+        sys.exit(f"Keyboard test FAILED: got {wrong!a}")
 
 
 if __name__ == "__main__":

@@ -47,7 +47,7 @@ His illness also made him paranoid and often hostile online, and it made his las
 
 ## Not prettier, just running
 
-This repo doesn't try to make TempleOS pretty. It was never meant to be pretty. There are no higher resolutions, no networking and no new look. TempleOS stays 640x480 in 16 colors (in the Charter's words, "a covenant"), ring-0-only, with its one voice of sound - as Terry wanted it. Forks that modernize TempleOS exist, and this isn't one of them. The only changes are the ones it takes for Terry's TempleOS to run on real PCs and be heard on them - this is to honor the man's work and make it more accessible to the world, not to improve it.
+This repo doesn't try to make TempleOS pretty. It was never meant to be pretty. There are no higher resolutions, no networking and no new look. TempleOS stays 640x480 in 16 colors (in the Charter's words, "a covenant"), ring-0-only, with its one voice of sound - as Terry wanted it. Forks that modernize TempleOS exist, and this isn't one of them. The only changes are the ones it takes for Terry's TempleOS to run on real PCs, be heard on them and understand their keyboards - this is to honor the man's work and make it more accessible to the world, not to improve it.
 
 The point is to have fun with it: boot it on a real machine, write some HolyC, poke around a kernel where nothing is off limits, play the games. TempleOS's own welcome page says what it is for:
 
@@ -62,12 +62,14 @@ Even on such a PC, TempleOS has very few drivers:
 - **No USB.** The BIOS can start TempleOS from a USB stick, but then TempleOS can't read the stick, so it can't load the rest of itself. It expects a CD or an IDE hard disk.
 - **No AHCI.** SATA has to be in IDE mode ("Compatibility" on ThinkPads), or TempleOS doesn't see the hard disk.
 - **Only the PC speaker.** All its sound goes to the beeper on the motherboard, which many laptops don't have.
+- **Only US keyboards.** On any other one, the keys don't type what is printed on them, and some do nothing.
 - **Bugs that a VM hides.** QEMU starts TempleOS with zeroed memory. A real BIOS leaves junk behind, and stock TempleOS trips over it.
 
 ## What the images add
 
 - **Boots from a USB stick and runs from RAM.** The image's boot sector ([`boot.asm`](<Lenovo%20ThinkPad%20E530c/boot.asm>)) uses the BIOS to copy the whole TempleOS file system off the stick into RAM at 16 MB, then starts the kernel, which is built to use that RAM as drive `A:`. TempleOS still has no USB driver; this works around it.
 - **Sound on the real speakers.** [`SndHDA.HC`](<Lenovo%20ThinkPad%20E530c/SndHDA.HC>) plays TempleOS's sound on the HD Audio chip that most PCs since 2005 have, through every speaker, headphone and line-out socket. It plays exactly what TempleOS plays, one square-wave voice, with no interrupts and no timers.
+- **German and Italian keyboards.** [`Kbd.HC`](<Lenovo%20ThinkPad%20E530c/Kbd.HC>) makes the keys type what is printed on them, AltGr included. See [Keyboard layouts](#keyboard-layouts). For another layout, add its characters to the table in that file and [build the image yourself](#build-it-yourself).
 - **Installs to the hard disk.** `HDInstall;` is TempleOS's own installer, but it finds the disk controller by itself. The ThinkPad version also reads back everything it wrote, to check it. The installed TempleOS keeps the sound and the fixes.
 - **Fixes for real hardware.** A few changes to TempleOS's own source. Each one is a "Source change" in the folder's `mkusb.py`, with the full story of why.
 
@@ -83,6 +85,7 @@ Even on such a PC, TempleOS has very few drivers:
 | 8 | `Adam/ABlkDev/DskPrt.HC`     | Stock bug: a failed partitioning went on to format the drive TempleOS was running from                                            |      |    ✓    |
 | 9 | `Kernel/BlkDev/DskBlkDev.HC` | Read one block per disk command; more went wrong on the ThinkPad                                                                  |      |    ✓    |
 | 10 | `Kernel/BlkDev/DskATA.HC`    | Wait the 400 ns the ATA standard gives a disk to report that it's busy                                                            |      |    ✓    |
+| 11 | `Adam/MakeAdam.HC`           | Load the keyboard layouts at boot                                                                                                 |  ✓  |    ✓    |
 
 ## Quick start
 
@@ -101,12 +104,28 @@ HDInstall;
 
 and then `YES`. **This erases the whole hard disk** and makes it TempleOS's drives `C:` and `D:`. When it says "Done", take the stick out, restart, and press `1` at "TempleOS Boot Loader".
 
+## Keyboard layouts
+
+TempleOS starts with the US layout. Type `Kbd("DE");` for a German keyboard, `Kbd("IT");` for an Italian one, and `Kbd("US");` to go back. `Kbd;` tells you which one is on.
+
+Until you do, the keys are where a US keyboard has them, so this is how to type that command:
+
+|                  |  `(`  |  `"`  |  `)`  | `;` |
+| ---------------- | :-----: | :-----: | :-----: | :-: |
+| German keyboard  | Shift+9 | Shift+Ä | Shift+0 |  Ö  |
+| Italian keyboard | Shift+9 | Shift+à | Shift+0 |  ò  |
+
+On the hard disk, TempleOS remembers the layout. On the stick it forgets it when you switch off, but if you set it before `HDInstall;`, the installed TempleOS starts with it.
+
+- Italian keyboards have no `~` and no `` ` ``, but HolyC needs them. They are AltGr+ì and AltGr+' here, as on Linux.
+- TempleOS has no €, § or ´, so those can't be typed. ß looks like β.
+
 ## Tested PCs
 
-| PC                         | Folder                                                   | Boots from USB | Installs to disk |      Sound      |
-| -------------------------- | -------------------------------------------------------- | :------------: | :--------------: | :--------------: |
-| eMachines eM350 netbook    | [`Emachines EM350`](<Emachines%20EM350/>)               |      yes      |       yes       |    beep boop    |
-| Lenovo ThinkPad Edge E530c | [`Lenovo ThinkPad E530c`](<Lenovo%20ThinkPad%20E530c/>) |      yes      |       yes       | no beep boop yet |
+| PC                         | Folder                                                   | Boots from USB | Installs to disk |      Sound      | Keyboard layouts |
+| -------------------------- | -------------------------------------------------------- | :------------: | :--------------: | :--------------: | :--------------: |
+| eMachines eM350 netbook    | [`Emachines EM350`](<Emachines%20EM350/>)               |      yes      |       yes       |    beep boop    |        🧪        |
+| Lenovo ThinkPad Edge E530c | [`Lenovo ThinkPad E530c`](<Lenovo%20ThinkPad%20E530c/>) |      yes      |       yes       | no beep boop yet |        🧪        |
 
 ✅ works on the real PC · 🧪 passes the QEMU tests in `mkusb.py`, not confirmed on the real PC yet
 
@@ -139,7 +158,7 @@ python mkusb.py --test-only    # only test the image that's there
 
 `mkusb.py` never writes to a real disk, only to `TempleOS-USB.img` in its own folder, which it replaces. Each folder's image is the one that was tested on that PC, so a rebuild swaps a known-good image for an untried one. Extra arguments go to QEMU for the test runs, e.g. `-accel whpx` on Windows.
 
-How it works: `mkusb.py` boots the original ISO in QEMU and types one line. TempleOS does the rest itself: it copies its files to a RAM disk, applies the source changes and recompiles its own kernel. `mkusb.py` saves that RAM disk, with `boot.asm` in front, as the image. Then it tests the image on a QEMU PC set up like the real one. It boots the image from a virtual USB stick, records the sound card to check the notes, and checks every command the sound driver sends to a stand-in for that PC's sound chip (built from the Linux codec dump in the folder). Last, it installs TempleOS onto a blank virtual disk of the PC's size and boots that too.
+How it works: `mkusb.py` boots the original ISO in QEMU and types one line. TempleOS does the rest itself: it copies its files to a RAM disk, applies the source changes and recompiles its own kernel. `mkusb.py` saves that RAM disk, with `boot.asm` in front, as the image. Then it tests the image on a QEMU PC set up like the real one. It boots the image from a virtual USB stick, types on a German and an Italian keyboard, records the sound card to check the notes, and checks every command the sound driver sends to a stand-in for that PC's sound chip (built from the Linux codec dump in the folder). Last, it installs TempleOS onto a blank virtual disk of the PC's size and boots that too.
 
 **Another PC?** Copy the ThinkPad folder and change what its tests imitate: the PC's sound chip (dump it under Linux from `/proc/asound/card0/codec#0`), the commands the driver should send it, the RAM, the number of cores and the disk size. If you get TempleOS running on a new PC, a folder for it is welcome here.
 
@@ -158,6 +177,7 @@ Each PC's folder holds:
 | `boot.asm`         | the boot sector that copies TempleOS into RAM            |
 | `SndHDA.HC`        | the HD Audio sound driver, in HolyC                      |
 | `HDInstall.HC`     | the hard disk installer, in HolyC                        |
+| `Kbd.HC`           | the keyboard layouts, in HolyC                           |
 | `*-codec.txt`      | the PC's sound chip as Linux describes it, for the tests |
 
 The eM350's folder also has its own copy of the original ISO, which its `mkusb.py` builds from, and `run.cmd`, which boots the unmodified ISO in QEMU on Windows.
