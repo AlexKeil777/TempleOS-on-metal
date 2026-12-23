@@ -164,7 +164,7 @@ How it works: `mkusb.py` boots the original ISO in QEMU and types one line. Temp
 
 ## What's in here
 
-- [`TempleOS original/`](<TempleOS%20original/>): Terry's TempleOS V5.03 ISO, unmodified (byte for byte the one [templeos.org](https://templeos.org/) offers)
+- [`TempleOS original/`](<TempleOS%20original/>): Terry's TempleOS V5.03 ISO, unmodified (byte for byte the one [templeos.org](https://templeos.org/) offers). Its [`TempleOS/`](<TempleOS%20original/TempleOS/>) subfolder has the files from that ISO, unpacked and decompressed (so without the `.Z` endings) for reading; the builds don't use it
 - [`Emachines EM350/`](<Emachines%20EM350/>): the eM350 image and everything that makes it
 - [`Lenovo ThinkPad E530c/`](<Lenovo%20ThinkPad%20E530c/>): the same for the ThinkPad
 
@@ -180,7 +180,7 @@ Each PC's folder holds:
 | `Kbd.HC`           | the keyboard layouts, in HolyC                           |
 | `*-codec.txt`      | the PC's sound chip as Linux describes it, for the tests |
 
-The eM350's folder also has its own copy of the original ISO, which its `mkusb.py` builds from, and `run.cmd`, which boots the unmodified ISO in QEMU on Windows.
+The eM350's folder also has `run.cmd`, which boots the unmodified ISO in QEMU on Windows.
 
 ## Not done yet
 

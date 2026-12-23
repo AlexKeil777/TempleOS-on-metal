@@ -21,7 +21,7 @@ it to a stick yourself (Rufus in "DD image" mode, balenaEtcher, dd).
 import array, json, os, re, socket, struct, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ISO = os.path.join(HERE, "TempleOS.ISO")
+ISO = os.path.join(HERE, "..", "TempleOS original", "TempleOS.ISO")
 IMG = os.path.join(HERE, "TempleOS-USB.img")
 BLKS = 131072             # size of drive A: in 512-byte blocks: 64MB, ~46MB of it free
 CHUNK = 64                # = CHUNK in boot.asm
